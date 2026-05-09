@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<title>Digitális kultúra – Komplett játék</title>
+
+<style>
+body { font-family: Arial; background:#1e272e; color:white; padding:20px; text-align:center;}
+.container { max-width:1000px; margin:auto; }
+
+.question { background:#485460; padding:15px; margin:10px; border-radius:8px; text-align:left;}
+
+button { padding:10px; margin:5px; border:none; border-radius:5px; cursor:pointer; }
+
+.hidden { display:none; }
+
+.robot { white-space:pre; font-size:28px; margin:20px; }
+
+.letter { background:#3498db; color:white; }
+.letter:disabled { background:#555; }
+
+.draggable { background:#dfe6e9; color:black; padding:5px; margin:5px; display:inline-block; cursor:pointer; }
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>🎮 Digitális kultúra – Év végi játék</h1>
+
+<!-- ROBOT -->
+<div class="robot" id="robot"></div>
+
+<!-- TESZT -->
+<h2>🧠 Interaktív feladatok</h2>
+<form id="quizForm"></form>
+<button onclick="calculateScore()">Eredmény</button>
+<div id="result"></div>
+
+<hr>
+
+<!-- AKASZTÓFA -->
+<h2>🤖 Akasztófa</h2>
+<div id="hangmanWord"></div>
+<div id="letters"></div>
+<p id="hangmanResult"></p>
+
+<hr>
+
+<!-- SZABADULÓSZOBA -->
+<h2>🔐 Szabadulószoba</h2>
+
+<div id="room1">
+<p>Mi a ciklus magyarul?</p>
+<input id="r1"><button onclick="checkRoom1()">OK</button>
+</div>
+
+<div id="room2" class="hidden">
+<p>1-10 között páros számok száma?</p>
+<input id="r2"><button onclick="checkRoom2()">OK</button>
+</div>
+
+<div id="room3" class="hidden">
+<p>Mi a függvény célja?</p>
+<input id="r3"><button onclick="checkRoom3()">OK</button>
+</div>
+
+<div id="escapeEnd" class="hidden">
+<h2>🎉 Kiszabadultál!</h2>
+</div>
+
+</div>
+
+<script>
+
+// ROBOT
+let robotStages = ["","🤖","🤖\n│","🤖\n┌│","🤖\n┌│┐","🤖\n┌│┐\n/ \\"];
+let mistakes = 0;
+
+function updateRobot(){
+document.getElementById("robot").innerText = robotStages[mistakes];
+}
+
+// TESZT KÉRDÉSEK
+let questions = [
+{type:"single", q:"Mi a változó?", a:["ismétlés","adat tárolása","döntés"], c:1},
+{type:"fill", q:"Az algoritmus egy ______ sorozata.", c:"lépések"},
+{type:"multi", q:"Ciklusok:", a:["for","if","while"], c:[0,2]},
+{type:"single", q:"Mi a mod?", a:["osztás","maradék","szorzás"], c:1},
+{type:"single", q:"Mi a robot bemenet?", a:["szenzor","kijelző","hang"], c:0},
+{type:"fill", q:"A LED egy ______.", c:"fényforrás"},
+{type:"order", q:"Sorrend:", items:["Start","Beolvasás","Kiírás","Stop"], correct:["Start","Beolvasás","Kiírás","Stop"]}
+];
+
+// KEVERÉS
+function shuffle(a){
+for(let i=a.length-1;i>0;i--){
+let j=Math.floor(Math.random()*(i+1));
+[a[i],a[j]]=[a[j],a[i]];
+}
+}
+
+// RENDER
+let orderAnswers={};
+
+function renderQuiz(){
+shuffle(questions);
+let form=document.getElementById("quizForm");
+
+questions.forEach((q,i)=>{
+let html=`<div class="question"><p>${i+1}. ${q.q}</p>`;
+
+if(q.type==="single"){
+q.a.forEach((ans,j)=>{
+html+=`<input type="radio" name="q${i}" value="${j}"> ${ans}<br>`;
+});
+}
+
+if(q.type==="multi"){
+q.a.forEach((ans,j)=>{
+html+=`<input type="checkbox" name="q${i}" value="${j}"> ${ans}<br>`;
+});
+}
+
+if(q.type==="fill"){
+html+=`<input type="text" name="q${i}">`;
+}
+
+if(q.type==="order"){
+q.items.forEach(item=>{
+html+=`<span class="draggable" onclick="selectOrder(${i},'${item}')">${item}</span>`;
+});
+html+=`<div id="order${i}"></div>`;
+}
+
+html+=`</div>`;
+form.innerHTML+=html;
+});
+}
+
+function selectOrder(i,item){
+if(!orderAnswers[i]) orderAnswers[i]=[];
+orderAnswers[i].push(item);
+document.getElementById("order"+i).innerHTML=orderAnswers[i].join(" ➜ ");
+}
+
+// PONTOZÁS
+function calculateScore(){
+let score=0;
+mistakes=0;
+
+questions.forEach((q,i)=>{
+
+if(q.type==="single"){
+let s=document.querySelector(`input[name="q${i}"]:checked`);
+if(s && Number(s.value)===q.c) score++;
+else mistakes++;
+}
+
+if(q.type==="multi"){
+let s=[...document.querySelectorAll(`input[name="q${i}"]:checked`)].map(e=>Number(e.value));
+if(JSON.stringify(s.sort())===JSON.stringify(q.c.sort())) score++;
+else mistakes++;
+}
+
+if(q.type==="fill"){
+let v=document.querySelector(`input[name="q${i}"]`).value.toLowerCase();
+if(v.includes(q.c)) score++;
+else mistakes++;
+}
+
+if(q.type==="order"){
+if(JSON.stringify(orderAnswers[i])===JSON.stringify(q.correct)) score++;
+else mistakes++;
+}
+
+});
+
+if(mistakes>5) mistakes=5;
+updateRobot();
+
+document.getElementById("result").innerHTML=
+"Pont: "+score+"/"+questions.length;
+}
+
+// --- AKASZTÓFA ---
+let words=["algoritmus","ciklus","változó","függvény"];
+let word=words[Math.floor(Math.random()*words.length)];
+let guessed=[];
+
+function displayWord(){
+let d=word.split("").map(l=>guessed.includes(l)?l:"_").join(" ");
+document.getElementById("hangmanWord").innerText=d;
+
+if(!d.includes("_")){
+document.getElementById("hangmanResult").innerHTML="🎉 Kész!";
+}
+}
+
+function createLetters(){
+let letters="abcdefghijklmnopqrstuvwxyzáéíóöőúüű";
+let c=document.getElementById("letters");
+
+letters.split("").forEach(l=>{
+let b=document.createElement("button");
+b.innerText=l;
+b.className="letter";
+
+b.onclick=()=>{
+b.disabled=true;
+
+if(word.includes(l)){
+guessed.push(l);
+}else{
+mistakes++;
+if(mistakes>5) mistakes=5;
+updateRobot();
+}
+
+displayWord();
+};
+
+c.appendChild(b);
+});
+}
+
+// --- SZABADULÓSZOBA ---
+function checkRoom1(){
+if(r1.value.toLowerCase().includes("ismétlés")){
+room1.classList.add("hidden");
+room2.classList.remove("hidden");
+}
+}
+
+function checkRoom2(){
+if(r2.value=="5"){
+room2.classList.add("hidden");
+room3.classList.remove("hidden");
+}
+}
+
+function checkRoom3(){
+if(r3.value.toLowerCase().includes("számol")){
+room3.classList.add("hidden");
+escapeEnd.classList.remove("hidden");
+}
+}
+
+// START
+renderQuiz();
+createLetters();
+displayWord();
+
+</script>
+
+</body>
+</html>
